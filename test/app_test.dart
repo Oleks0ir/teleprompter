@@ -10,10 +10,14 @@ class FakeVoice implements VoiceInput {
   FakeVoice({this.available = true});
   final bool available;
   void Function(String)? onWords;
+  void Function(String)? onEvent;
   bool listening = false;
   @override
-  Future<bool> start(void Function(String) cb) async {
+  Future<bool> start(void Function(String) cb,
+      {void Function(String)? onEvent}) async {
     onWords = cb;
+    this.onEvent = onEvent;
+    onEvent?.call(available ? 'listening' : 'speech recognition unavailable');
     listening = available;
     return available;
   }
@@ -114,6 +118,22 @@ void main() {
     // Line height = fontSize * 1.4; 'gamma' is on line 30.
     final lineHeight = s.settings.fontSize * 1.4;
     expect(s.scroll.offset, closeTo(30 * lineHeight, lineHeight / 2));
+  });
+
+  testWidgets('heard panel shows recognized speech and status',
+      (tester) async {
+    final voice = FakeVoice();
+    await open(tester, voice);
+    expect(find.byKey(const Key('heardPanel')), findsNothing);
+    await tester.tap(find.byKey(const Key('voiceButton')));
+    await tester.pump();
+    expect(find.byKey(const Key('heardPanel')), findsOneWidget);
+    voice.onWords!('word0 word1 word2');
+    voice.onEvent!('error: error_no_match');
+    await tester.pump();
+    expect(find.text('Heard: word0 word1 word2'), findsOneWidget);
+    expect(find.textContaining('error: error_no_match'), findsOneWidget);
+    expect(find.textContaining('word 3/200'), findsOneWidget);
   });
 
   testWidgets('voice follow falls back when unavailable', (tester) async {

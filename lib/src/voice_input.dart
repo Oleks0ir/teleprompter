@@ -4,7 +4,9 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 /// Thin wrapper over speech_to_text so the UI can be tested without it.
 abstract class VoiceInput {
-  Future<bool> start(void Function(String transcript) onWords);
+  /// [onEvent] receives recognizer status changes and errors, for display.
+  Future<bool> start(void Function(String transcript) onWords,
+      {void Function(String event)? onEvent});
   Future<void> stop();
 }
 
@@ -20,25 +22,36 @@ class DeviceVoiceInput implements VoiceInput {
   bool _active = false;
   bool _restarting = false;
   void Function(String)? _onWords;
+  void Function(String)? _onEvent;
 
   @override
-  Future<bool> start(void Function(String transcript) onWords) async {
+  Future<bool> start(void Function(String transcript) onWords,
+      {void Function(String event)? onEvent}) async {
     _onWords = onWords;
+    _onEvent = onEvent;
     try {
       _ready = _ready ||
           await _stt.initialize(
             onStatus: (s) {
+              _onEvent?.call(s);
               if (s == SpeechToText.doneStatus ||
                   s == SpeechToText.notListeningStatus) {
                 _restart();
               }
             },
-            onError: (_) => _restart(),
+            onError: (e) {
+              _onEvent?.call('error: ${e.errorMsg}');
+              _restart();
+            },
           );
-    } catch (_) {
+    } catch (e) {
       _ready = false;
+      _onEvent?.call('init failed: $e');
     }
-    if (!_ready) return false;
+    if (!_ready) {
+      _onEvent?.call('speech recognition unavailable');
+      return false;
+    }
     _active = true;
     await _listen();
     return true;
@@ -69,7 +82,8 @@ class DeviceVoiceInput implements VoiceInput {
       try {
         if (_stt.isListening) await _stt.stop();
         await _listen();
-      } catch (_) {
+      } catch (e) {
+        _onEvent?.call('restart failed: $e');
         // Try again on the next status/error callback.
       } finally {
         _restarting = false;

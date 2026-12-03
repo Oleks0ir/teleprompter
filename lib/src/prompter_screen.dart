@@ -33,6 +33,8 @@ class PrompterScreenState extends State<PrompterScreen>
   bool playing = false;
   bool _controlsVisible = true;
   String? _voiceError;
+  String _heard = '';
+  String _voiceStatus = '';
 
   @override
   void initState() {
@@ -125,7 +127,15 @@ class PrompterScreenState extends State<PrompterScreen>
       );
 
   Future<void> _startVoice() async {
-    final ok = await widget.voiceInput.start((t) => _tracker.update(t));
+    final ok = await widget.voiceInput.start(
+      (t) {
+        _tracker.update(t);
+        if (mounted) setState(() => _heard = t);
+      },
+      onEvent: (e) {
+        if (mounted) setState(() => _voiceStatus = e);
+      },
+    );
     if (!ok && mounted) {
       setState(() {
         _voiceError = 'Speech recognition unavailable';
@@ -243,9 +253,14 @@ class PrompterScreenState extends State<PrompterScreen>
             child: Icon(Icons.arrow_right,
                 size: 48, color: Colors.redAccent.withValues(alpha: 0.8)),
           ),
-          if (_controlsVisible)
-            Align(
-                alignment: Alignment.bottomCenter, child: _controls(context)),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (settings.voiceFollow || _voiceError != null)
+                _heardPanel(),
+              if (_controlsVisible) _controls(context),
+            ]),
+          ),
         ]),
       ),
     );
@@ -309,6 +324,48 @@ class PrompterScreenState extends State<PrompterScreen>
                 ),
               ],
             ),
+          ),
+        ),
+      );
+
+  /// Shows what the recognizer hears, so you can see whether it's working.
+  Widget _heardPanel() => SafeArea(
+        bottom: !_controlsVisible,
+        child: Container(
+          key: const Key('heardPanel'),
+          constraints: const BoxConstraints(maxWidth: 700),
+          margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.black87,
+            border: Border.all(color: Colors.white24),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Heard: ${_heard.isEmpty ? '…' : _heard}',
+                key: const Key('heardText'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+              ),
+              Text(
+                [
+                  if (_voiceStatus.isNotEmpty) _voiceStatus,
+                  'word ${_tracker.position}/${_tracker.words.length}',
+                ].join(' · '),
+                key: const Key('voiceStatus'),
+                style: TextStyle(
+                    color: _voiceStatus.startsWith('error') ||
+                            _voiceError != null
+                        ? Colors.redAccent
+                        : Colors.white54,
+                    fontSize: 12),
+              ),
+            ],
           ),
         ),
       );
