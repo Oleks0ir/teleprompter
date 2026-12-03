@@ -24,6 +24,6 @@ flutter run -d windows   # on Windows
 ```
 
 ## Releases
-Pushing a `v*` tag runs CI (tests → Windows build → iPad build) and publishes a GitHub release with:
+Every push to `main` (or a `v*` tag) runs CI (tests → Windows build → iPad build) and, if no release exists yet for the `pubspec.yaml` version, publishes one with:
 - `Teleprompter-windows-x64.zip` (contains `teleprompter.exe`)
 - `Teleprompter-iPad-unsigned.ipa` (unsigned; sideload or re-sign to install)
