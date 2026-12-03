@@ -99,6 +99,23 @@ void main() {
     expect(voice.listening, isFalse);
   });
 
+  testWidgets('voice follow lands on the spoken line past blank lines',
+      (tester) async {
+    final voice = FakeVoice();
+    // 'gamma' sits 30 blank lines below 'alpha beta'.
+    final script = 'alpha beta${'\n' * 30}gamma delta epsilon zeta eta theta';
+    final s = await open(tester, voice, script: script);
+    await tester.tap(find.byKey(const Key('voiceButton')));
+    await tester.pump();
+    voice.onWords!('alpha beta');
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // Line height = fontSize * 1.4; 'gamma' is on line 30.
+    final lineHeight = s.settings.fontSize * 1.4;
+    expect(s.scroll.offset, closeTo(30 * lineHeight, lineHeight / 2));
+  });
+
   testWidgets('voice follow falls back when unavailable', (tester) async {
     final s = await open(tester, FakeVoice(available: false));
     await tester.tap(find.byKey(const Key('voiceButton')));

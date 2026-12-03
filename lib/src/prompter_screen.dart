@@ -61,6 +61,7 @@ class PrompterScreenState extends State<PrompterScreen>
   @override
   void dispose() {
     _ticker.dispose();
+    _painter?.dispose();
     widget.voiceInput.stop();
     scroll.dispose();
     _focus.dispose();
@@ -73,8 +74,9 @@ class PrompterScreenState extends State<PrompterScreen>
     if (!scroll.hasClients) return;
     final pos = scroll.position;
     if (settings.voiceFollow) {
-      // Ease towards the spoken position.
-      final target = _tracker.progress * pos.maxScrollExtent;
+      // Ease towards the line holding the next word to be spoken.
+      final target = _lineOffset(_tracker.charOffset)
+          .clamp(0.0, pos.maxScrollExtent);
       final diff = target - pos.pixels;
       if (diff.abs() > 0.5) {
         scroll.jumpTo((pos.pixels + diff * (dt * 4).clamp(0, 1))
@@ -90,6 +92,37 @@ class PrompterScreenState extends State<PrompterScreen>
       }
     }
   }
+
+  static const _sidePadding = 48.0;
+  TextPainter? _painter;
+  (double, double, TextScaler)? _painterKey;
+
+  /// Scroll offset that puts the line containing [offset] on the reading line.
+  /// The top padding equals the reading-line position, so this is just the
+  /// caret's y within the laid-out text.
+  double _lineOffset(int offset) {
+    final width = context.size!.width - 2 * _sidePadding;
+    final scaler = MediaQuery.textScalerOf(context);
+    final key = (width, settings.fontSize, scaler);
+    if (_painterKey != key) {
+      _painter?.dispose();
+      _painter = TextPainter(
+        text: TextSpan(text: widget.script, style: _textStyle),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      )..layout(maxWidth: width);
+      _painterKey = key;
+    }
+    return _painter!
+        .getOffsetForCaret(TextPosition(offset: offset), Rect.zero)
+        .dy;
+  }
+
+  TextStyle get _textStyle => TextStyle(
+        color: Colors.white,
+        fontSize: settings.fontSize,
+        height: 1.4,
+      );
 
   Future<void> _startVoice() async {
     final ok = await widget.voiceInput.start((t) => _tracker.update(t));
@@ -115,10 +148,18 @@ class PrompterScreenState extends State<PrompterScreen>
     }
   }
 
+  /// Start listening from the first word on (or after) the reading line.
   void _syncTrackerToScroll() {
-    if (!scroll.hasClients || scroll.position.maxScrollExtent == 0) return;
-    final f = scroll.offset / scroll.position.maxScrollExtent;
-    _tracker.reset((f * _tracker.words.length).round());
+    if (!scroll.hasClients) return;
+    _lineOffset(0); // ensure layout
+    final caret = _painter!.getPositionForOffset(Offset(0, scroll.offset + 1));
+    var i = 0;
+    _tracker.reset();
+    while (i < _tracker.words.length) {
+      _tracker.reset(i);
+      if (_tracker.charOffset >= caret.offset) break;
+      i++;
+    }
   }
 
   void togglePlay() => setState(() => playing = !playing);
@@ -185,15 +226,12 @@ class PrompterScreenState extends State<PrompterScreen>
               child: SingleChildScrollView(
                 key: const Key('prompterScroll'),
                 controller: scroll,
-                padding: EdgeInsets.fromLTRB(48, h * 0.4, 48, h * 0.6),
+                padding: EdgeInsets.fromLTRB(
+                    _sidePadding, h * 0.4, _sidePadding, h * 0.6),
                 child: Text(
                   widget.script,
                   key: const Key('prompterText'),
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: settings.fontSize,
-                    height: 1.4,
-                  ),
+                  style: _textStyle,
                 ),
               ),
             ),

@@ -40,6 +40,16 @@ void main() {
     expect(t.update('hides'), 0);
   });
 
+  test('charOffset points at the next word in the original text', () {
+    const text = 'Hello,\n\nworld!  Again';
+    final t = VoiceTracker(text);
+    expect(t.charOffset, 0);
+    t.update('hello world');
+    expect(text.substring(t.charOffset), 'Again');
+    t.update('hello world again');
+    expect(t.charOffset, text.length);
+  });
+
   test('progress and reset', () {
     final t = VoiceTracker('one two three four');
     t.update('one two');

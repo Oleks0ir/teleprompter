@@ -1,11 +1,24 @@
 /// Maps recognized speech onto a position in the script so scrolling can
 /// follow the speaker. Pure Dart, no platform dependencies.
 class VoiceTracker {
-  VoiceTracker(String script, {this.lookAhead = 40, this.window = 4})
-      : words = tokenize(script);
+  VoiceTracker(String script, {this.lookAhead = 40, this.window = 4}) {
+    for (final m in _word.allMatches(script)) {
+      words.add(m[0]!.toLowerCase());
+      _starts.add(m.start);
+    }
+    _length = script.length;
+  }
+
+  static final _word = RegExp(r"[\p{L}\p{N}']+", unicode: true);
 
   /// Normalized script words.
-  final List<String> words;
+  final List<String> words = [];
+  final List<int> _starts = [];
+  late final int _length;
+
+  /// Character offset in the original script of the next word to be spoken.
+  int get charOffset =>
+      _position < _starts.length ? _starts[_position] : _length;
 
   /// How many words ahead of the current position to search.
   final int lookAhead;
@@ -24,12 +37,8 @@ class VoiceTracker {
   void reset([int position = 0]) =>
       _position = position.clamp(0, words.length);
 
-  static List<String> tokenize(String text) => text
-      .toLowerCase()
-      .replaceAll(RegExp(r"[^\p{L}\p{N}'\s]", unicode: true), ' ')
-      .split(RegExp(r'\s+'))
-      .where((w) => w.isNotEmpty)
-      .toList();
+  static List<String> tokenize(String text) =>
+      _word.allMatches(text).map((m) => m[0]!.toLowerCase()).toList();
 
   /// Feeds a (possibly partial) recognition transcript. Returns the new
   /// position. The tracker only moves forward and only within [lookAhead].
